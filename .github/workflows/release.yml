@@ -12,10 +12,12 @@ jobs:
   release:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Select Xcode 26
-        uses: maxim-lobanov/setup-xcode@v1
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
           xcode-version: "26"
 
@@ -30,7 +32,9 @@ jobs:
         run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
       - name: Build and bundle app
-        run: VERSION=${{ steps.version.outputs.version }} ./Scripts/bundle.sh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: ./Scripts/bundle.sh
 
       # ditto rather than `zip -r`: ditto keeps the bundle's symlinks, extended
       # attributes and code signature exactly as built, so the artifact users
@@ -38,8 +42,9 @@ jobs:
       # resource and signature checks cover the shipped artifact and not just
       # the build directory. See docs/adr/011.
       - name: Create and verify zip archive
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
           ditto -c -k --sequesterRsrc --keepParent \
             .build/release/Logger-TXT.app \
             ".build/release/Logger-TXT-${VERSION}-macos.zip"
@@ -48,12 +53,14 @@ jobs:
 
       - name: Compute SHA256
         id: sha
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          SHA=$(shasum -a 256 ".build/release/Logger-TXT-${{ steps.version.outputs.version }}-macos.zip" | awk '{print $1}')
+          SHA=$(shasum -a 256 ".build/release/Logger-TXT-${VERSION}-macos.zip" | awk '{print $1}')
           echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           files: ".build/release/Logger-TXT-${{ steps.version.outputs.version }}-macos.zip"
           generate_release_notes: true
@@ -61,11 +68,10 @@ jobs:
       - name: Update Homebrew tap
         env:
           TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          SHA: ${{ steps.sha.outputs.sha256 }}
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
-          SHA="${{ steps.sha.outputs.sha256 }}"
-
-          git clone https://x-access-token:${TAP_GITHUB_TOKEN}@github.com/grantlucas/homebrew-tap.git tap-repo
+          git clone "https://x-access-token:${TAP_GITHUB_TOKEN}@github.com/grantlucas/homebrew-tap.git" tap-repo
           cd tap-repo
 
           mkdir -p Casks
